@@ -5,7 +5,6 @@ import android.content.SharedPreferences;
 import android.view.Gravity;
 import android.view.View;
 import android.os.*;
-import android.text.InputType;
 import android.widget.*;
 import java.time.LocalDate;
 
@@ -32,43 +31,82 @@ public class MainActivity extends Activity {
             Reminder.schedule(this);
             draw();
         });
-        button(list, (day.equals(LocalDate.now()) ? t("Mai nap", "Today") : t("Tegnap", "Yesterday"))
-                + " (" + day + ")  ⇄", () -> {
-            day = day.equals(LocalDate.now()) ? day.minusDays(1) : LocalDate.now();
-            draw();
-        });
-        LinearLayout row = null;
-        for (int i = 0; i < 9; i++) {
-            final int n = i;
-            if (i % 3 == 0) {
-                if (i > 0) line(list, -1, pad / 6);
-                row = new LinearLayout(this);
-                list.addView(row);
-            } else line(row, pad / 6, -1);
-            double r = Data.ratio(this, i);
-            String mark = r < 0 ? "⚪" : r < .5 ? "🔴" : r < 1 ? "🟡" : "🟢";
-            boolean done = (Data.mask(this, day) >> i & 1) == 1;
-            TextView cell = new TextView(this);
-            cell.setText(mark + (done ? " ✓" : "") + "\n" + Data.name(this, i) + "\n"
-                    + Data.count(this, i) + "/" + Data.goal(this, i));
-            cell.setTextSize(14);
-            cell.setGravity(Gravity.CENTER);
-            cell.setMinHeight(7 * pad);
-            if (done) cell.setBackgroundColor(0x3324794A);
-            cell.setOnClickListener(v -> {
-                Data.prefs(this).edit().putInt("d" + day, Data.mask(this, day) ^ (1 << n)).apply();
+        LocalDate today = LocalDate.now();
+        boolean editable = day.equals(today);
+        LinearLayout nav = new LinearLayout(this);
+        int[] steps = {-7, -1, 0, 1, 7};
+        String[] labels = {"«", "‹", day.toString(), "›", "»"};
+        for (int k = 0; k < 5; k++) {
+            final int step = steps[k];
+            Button x = new Button(this);
+            x.setText(labels[k]);
+            x.setMinWidth(0);
+            x.setMinimumWidth(0);
+            x.setEnabled(step <= 0 || !editable);
+            x.setOnClickListener(v -> {
+                if (step == 0) { pick(); return; }
+                LocalDate next = day.plusDays(step);
+                day = next.isAfter(LocalDate.now()) ? LocalDate.now() : next;
                 draw();
             });
-            cell.setOnLongClickListener(v -> { edit(n); return true; });
-            row.addView(cell, new LinearLayout.LayoutParams(0, -1, 1));
+            nav.addView(x, new LinearLayout.LayoutParams(0, -2, step == 0 ? 2.4f : 1));
+        }
+        list.addView(nav);
+        TextView info = new TextView(this);
+        info.setText(editable ? t("Ma: koppintással rögzíthetsz.", "Today: tap to log.")
+                : t("Korábbi nap: csak megtekinthető.", "Past day: view only."));
+        info.setGravity(Gravity.CENTER);
+        list.addView(info);
+
+        // oszlop: lélek, szellem, test; sor: táplálás, akció, pihenés
+        int[][] grid = {{0, 3, 6}, {1, 4, 7}, {2, 5, 8}};
+        String[] cols = {t("Lélek", "Soul"), t("Szellem", "Mind"), t("Test", "Body")};
+        String[] rows = {t("Táplálás", "Nourish"), t("Akció", "Action"), t("Pihenés", "Rest")};
+        int side = pad * 3 / 2, gap = pad / 6;
+        LinearLayout head = new LinearLayout(this);
+        head.addView(new View(this), new LinearLayout.LayoutParams(side, 1));
+        for (String c : cols) head.addView(label(c), new LinearLayout.LayoutParams(0, -2, 1));
+        list.addView(head);
+        int[] colors = {0xFFE53935, 0xFFFB8C00, 0xFFFDD835, 0xFF4CE04C};
+        for (int y = 0; y < 3; y++) {
+            if (y > 0) line(list, -1, gap);
+            LinearLayout row = new LinearLayout(this);
+            list.addView(row);
+            FrameLayout axis = new FrameLayout(this);
+            TextView name = label(rows[y]);
+            name.setRotation(-90);
+            axis.addView(name, new FrameLayout.LayoutParams(7 * pad, side, Gravity.CENTER));
+            axis.setClipChildren(false);
+            row.setClipChildren(false);
+            row.addView(axis, new LinearLayout.LayoutParams(side, 7 * pad));
+            for (int x = 0; x < 3; x++) {
+                if (x > 0) line(row, gap, -1);
+                final int n = grid[y][x];
+                int score = Data.score(this, n, day);
+                boolean done = (Data.mask(this, day) >> n & 1) == 1;
+                TextView cell = new TextView(this);
+                cell.setText(Data.name(this, n) + "\n" + score + "/3" + (done ? "  ✓" : ""));
+                cell.setTextSize(14);
+                cell.setTextColor(0xFF000000);
+                cell.setBackgroundColor(colors[score]);
+                cell.setGravity(Gravity.CENTER);
+                cell.setOnClickListener(v -> {
+                    // csak a mai nap menthető, akkor is, ha közben éjfél múlt
+                    if (day.equals(LocalDate.now()))
+                        Data.prefs(this).edit().putInt("d" + day, Data.mask(this, day) ^ (1 << n)).apply();
+                    draw();
+                });
+                cell.setOnLongClickListener(v -> { edit(n); return true; });
+                row.addView(cell, new LinearLayout.LayoutParams(0, 7 * pad, 1));
+            }
         }
         button(list, t("Reggeli értesítés időpontja", "Morning notification time"), () -> new TimePickerDialog(this, (v, h, m) -> {
             Data.prefs(this).edit().putInt("hour", h).putInt("min", m).apply();
             Reminder.schedule(this);
         }, Data.prefs(this).getInt("hour", 7), Data.prefs(this).getInt("min", 0), true).show());
         TextView tip = new TextView(this);
-        tip.setText(t("Koppints a mai jelöléshez. Hosszan nyomva átírhatod a nevet és a heti célt.",
-                "Tap to mark a day. Long-press to edit the name and weekly goal."));
+        tip.setText(t("A pont az adott nappal záruló 7 napra szól. Hosszan nyomva átírhatod a nevet.",
+                "Points cover the 7 days ending on the shown date. Long-press to rename."));
         list.addView(tip);
 
         ScrollView s = new ScrollView(this);
@@ -92,24 +130,30 @@ public class MainActivity extends Activity {
         parent.addView(x);
     }
 
+    private TextView label(String text) {
+        TextView v = new TextView(this);
+        v.setText(text);
+        v.setGravity(Gravity.CENTER);
+        return v;
+    }
+
+    private void pick() {
+        DatePickerDialog d = new DatePickerDialog(this, (v, y, mo, dd) -> {
+            day = LocalDate.of(y, mo + 1, dd);
+            draw();
+        }, day.getYear(), day.getMonthValue() - 1, day.getDayOfMonth());
+        d.getDatePicker().setMaxDate(System.currentTimeMillis());
+        d.show();
+    }
+
     private void edit(int i) {
-        LinearLayout form = new LinearLayout(this);
-        form.setOrientation(LinearLayout.VERTICAL);
-        EditText name = new EditText(this), goal = new EditText(this);
+        EditText name = new EditText(this);
         name.setText(Data.name(this, i));
-        goal.setInputType(InputType.TYPE_CLASS_NUMBER);
-        goal.setText(String.valueOf(Data.goal(this, i)));
-        form.addView(name);
-        form.addView(goal);
-        new AlertDialog.Builder(this).setTitle(t("Név és heti cél (1–7)", "Name and weekly goal (1–7)")).setView(form)
+        new AlertDialog.Builder(this).setTitle(t("Név", "Name")).setView(name)
                 .setPositiveButton(t("Mentés", "Save"), (d, w) -> {
-                    int g = Data.goal(this, i);
-                    try { g = Math.max(1, Math.min(7, Integer.parseInt(goal.getText().toString()))); }
-                    catch (NumberFormatException ignored) { }
                     String text = name.getText().toString().trim();
-                    SharedPreferences.Editor ed = Data.prefs(this).edit().putInt("g" + i, g);
-                    if (!text.isEmpty() && !text.equals(Data.name(this, i))) ed.putString("n" + i, text);
-                    ed.apply();
+                    if (!text.isEmpty() && !text.equals(Data.name(this, i)))
+                        Data.prefs(this).edit().putString("n" + i, text).apply();
                     draw();
                 }).setNegativeButton(t("Mégse", "Cancel"), null).show();
     }

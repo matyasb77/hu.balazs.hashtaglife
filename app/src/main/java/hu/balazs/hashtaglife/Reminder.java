@@ -25,8 +25,9 @@ public class Reminder extends BroadcastReceiver {
 
     private void show(Context c) {
         List<Integer> low = new ArrayList<>();
-        for (int i = 0; i < 9; i++) { double r = Data.ratio(c, i); if (r >= 0 && r < 1) low.add(i); }
-        low.sort(Comparator.comparingDouble(i -> Data.ratio(c, i)));
+        LocalDate today = LocalDate.now();
+        for (int i = 0; i < 9; i++) if (Data.score(c, i, today) < 3) low.add(i);
+        low.sort(Comparator.comparingInt(i -> Data.score(c, i, today)));
         StringJoiner text = new StringJoiner(", ");
         for (int i : low.subList(0, Math.min(3, low.size()))) text.add(Data.name(c, i));
         String msg = low.isEmpty() ? Data.t(c, "Nézd meg a naplót, és tartsd a ritmust.", "Check your log and keep the rhythm.")
