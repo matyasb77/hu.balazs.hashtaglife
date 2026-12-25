@@ -7,6 +7,7 @@ import android.view.View;
 import android.os.*;
 import android.widget.*;
 import java.time.LocalDate;
+import java.time.LocalTime;
 
 public class MainActivity extends Activity {
     private LocalDate day = LocalDate.now();
@@ -32,7 +33,9 @@ public class MainActivity extends Activity {
             draw();
         });
         LocalDate today = LocalDate.now();
-        boolean editable = day.equals(today);
+        boolean editable = day.equals(today) && LocalTime.now().getHour() >= 18;
+        // a mai, még el nem mentett pontok piszkozatban maradnak
+        String draft = (editable ? Data.prefs(this).getString("draft" + day, Data.saved(this, day)) : Data.saved(this, day)).replace('0', '-');
         LinearLayout nav = new LinearLayout(this);
         int[] steps = {-7, -1, 0, 1, 7};
         String[] labels = {"«", "‹", day.toString(), "›", "»"};
@@ -42,7 +45,7 @@ public class MainActivity extends Activity {
             x.setText(labels[k]);
             x.setMinWidth(0);
             x.setMinimumWidth(0);
-            x.setEnabled(step <= 0 || !editable);
+            x.setEnabled(step <= 0 || !day.equals(today));
             x.setOnClickListener(v -> {
                 if (step == 0) { pick(); return; }
                 LocalDate next = day.plusDays(step);
@@ -53,7 +56,8 @@ public class MainActivity extends Activity {
         }
         list.addView(nav);
         TextView info = new TextView(this);
-        info.setText(editable ? t("Ma: koppintással rögzíthetsz.", "Today: tap to log.")
+        info.setText(editable ? t("Pontozd mind a 9 területet (1–5).", "Rate all 9 areas (1–5).")
+                : day.equals(today) ? t("A mai nap 18:00 és 24:00 között értékelhető.", "Today can be rated from 18:00 to 24:00.")
                 : t("Korábbi nap: csak megtekinthető.", "Past day: view only."));
         info.setGravity(Gravity.CENTER);
         list.addView(info);
@@ -67,7 +71,9 @@ public class MainActivity extends Activity {
         head.addView(new View(this), new LinearLayout.LayoutParams(side, 1));
         for (String c : cols) head.addView(label(c), new LinearLayout.LayoutParams(0, -2, 1));
         list.addView(head);
-        int[] colors = {0xFFE53935, 0xFFFB8C00, 0xFFFDD835, 0xFF4CE04C};
+        double lowest = Data.MAX;
+        for (int i = 0; i < 9; i++) lowest = Math.min(lowest, Data.value(this, i, day, editable ? draft : null));
+        final double min = lowest;
         for (int y = 0; y < 3; y++) {
             if (y > 0) line(list, -1, gap);
             LinearLayout row = new LinearLayout(this);
@@ -82,31 +88,43 @@ public class MainActivity extends Activity {
             for (int x = 0; x < 3; x++) {
                 if (x > 0) line(row, gap, -1);
                 final int n = grid[y][x];
-                int score = Data.score(this, n, day);
-                boolean done = (Data.mask(this, day) >> n & 1) == 1;
+                double value = Data.value(this, n, day, editable ? draft : null);
+                char p = draft.charAt(n);
                 TextView cell = new TextView(this);
-                cell.setText(Data.name(this, n) + "\n" + score + "/3" + (done ? "  ✓" : ""));
+                cell.setText(Data.name(this, n) + (p == '-' ? "" : "\n✓"));
                 cell.setTextSize(14);
-                cell.setTextColor(0xFF000000);
-                cell.setBackgroundColor(colors[score]);
+                cell.setTextColor(0xFF222222);
+                cell.setBackgroundColor(Data.color(value, min));
                 cell.setGravity(Gravity.CENTER);
-                cell.setOnClickListener(v -> {
-                    // csak a mai nap menthető, akkor is, ha közben éjfél múlt
-                    if (day.equals(LocalDate.now()))
-                        Data.prefs(this).edit().putInt("d" + day, Data.mask(this, day) ^ (1 << n)).apply();
-                    draw();
-                });
+                cell.setOnClickListener(v -> { if (editable) rate(n); });
                 cell.setOnLongClickListener(v -> { edit(n); return true; });
                 row.addView(cell, new LinearLayout.LayoutParams(0, 7 * pad, 1));
             }
         }
-        button(list, t("Reggeli értesítés időpontja", "Morning notification time"), () -> new TimePickerDialog(this, (v, h, m) -> {
+        if (editable) {
+            Button save = new Button(this);
+            save.setText(t("Mentés", "Save"));
+            save.setEnabled(!draft.contains("-") && !draft.equals(Data.saved(this, day)));
+            save.setOnClickListener(v -> {
+                if (day.equals(LocalDate.now()))
+                    Data.prefs(this).edit().putString("r" + day, draft).remove("draft" + day).apply();
+                draw();
+            });
+            list.addView(save);
+        }
+        button(list, t("Esti emlékeztető: ", "Evening reminder: ") + time("ehour", "emin", 20), () -> new TimePickerDialog(this, (v, h, mi) -> {
+            Data.prefs(this).edit().putInt("ehour", Math.max(18, h)).putInt("emin", h < 18 ? 0 : mi).apply();
+            Reminder.schedule(this);
+            draw();
+        }, Data.prefs(this).getInt("ehour", 20), Data.prefs(this).getInt("emin", 0), true).show());
+        button(list, t("Reggeli értesítés: ", "Morning notification: ") + time("hour", "min", 7), () -> new TimePickerDialog(this, (v, h, m) -> {
             Data.prefs(this).edit().putInt("hour", h).putInt("min", m).apply();
             Reminder.schedule(this);
+            draw();
         }, Data.prefs(this).getInt("hour", 7), Data.prefs(this).getInt("min", 0), true).show());
         TextView tip = new TextView(this);
-        tip.setText(t("A pont az adott nappal záruló 7 napra szól. Hosszan nyomva átírhatod a nevet.",
-                "Points cover the 7 days ending on the shown date. Long-press to rename."));
+        tip.setText(t("A ✓ a megadott pontot jelzi. Hosszan nyomva átírhatod a nevet.",
+                "✓ marks a rated area. Long-press to rename."));
         list.addView(tip);
 
         ScrollView s = new ScrollView(this);
@@ -135,6 +153,22 @@ public class MainActivity extends Activity {
         v.setText(text);
         v.setGravity(Gravity.CENTER);
         return v;
+    }
+
+    private String time(String h, String m, int def) {
+        return String.format("%02d:%02d", Data.prefs(this).getInt(h, def), Data.prefs(this).getInt(m, 0));
+    }
+
+    private void rate(int i) {
+        String[] options = {"1", "2", "3", "4", "5"};
+        new AlertDialog.Builder(this).setTitle(Data.name(this, i)).setItems(options, (d, which) -> {
+            if (day.equals(LocalDate.now())) {
+                StringBuilder s = new StringBuilder(Data.prefs(this).getString("draft" + day, Data.saved(this, day)));
+                s.setCharAt(i, (char) ('1' + which));
+                Data.prefs(this).edit().putString("draft" + day, s.toString()).apply();
+            }
+            draw();
+        }).show();
     }
 
     private void pick() {
