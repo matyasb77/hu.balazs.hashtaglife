@@ -1,6 +1,9 @@
 package hu.balazs.hashtaglife;
 
 import android.app.*;
+import android.graphics.Typeface;
+import android.text.SpannableStringBuilder;
+import android.text.style.StyleSpan;
 import android.content.SharedPreferences;
 import android.view.Gravity;
 import android.view.View;
@@ -14,6 +17,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        if (getActionBar() != null) getActionBar().hide();
         if (Build.VERSION.SDK_INT >= 33)
             requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 1);
         Reminder.schedule(this);
@@ -27,13 +31,32 @@ public class MainActivity extends Activity {
         int pad = (int) (16 * getResources().getDisplayMetrics().density);
         list.setPadding(pad, pad, pad, pad);
 
-        button(list, Data.hu(this) ? "English" : "Magyar", () -> {
-            Data.prefs(this).edit().putString("lang", Data.hu(this) ? "en" : "hu").apply();
-            Reminder.schedule(this);
-            draw();
-        });
+        LinearLayout langs = new LinearLayout(this);
+        for (int step : new int[]{-1, 0, 1}) {
+            Button x = new Button(this);
+            x.setText(step < 0 ? "‹" : step > 0 ? "›" : Data.LANGUAGES[Data.lang(this)]);
+            x.setAllCaps(false);
+            x.setOnClickListener(v -> {
+                Data.prefs(this).edit().putString("lang", Data.CODES[(Data.lang(this) + step + 5) % 5]).apply();
+                Reminder.schedule(this);
+                draw();
+            });
+            langs.addView(x, new LinearLayout.LayoutParams(0, -2, step == 0 ? 3 : 1));
+        }
+        TextView header = new TextView(this);
+        header.setText("# life" + t(" - Segédeszköz a szokásaink fokozatos átalakításához", " - An aid for changing our habits step by step"));
+        header.setTextSize(20);
+        header.setGravity(Gravity.CENTER);
+        list.addView(header);
+        list.addView(langs);
+        TextView intro = new TextView(this);
+        intro.setText(t("Elég addig használni, amíg az új szokásokból rutin lesz, és újra minden zölddé válik önbevallásos alapon, de 21 napig mindenképp ajánlott!",
+                "Use it until your new habits become routine and everything turns green again, based on self-report. At least 21 days are recommended!"));
+        intro.setGravity(Gravity.CENTER);
+        intro.setPadding(0, pad / 2, 0, pad / 2);
+        list.addView(intro);
         LocalDate today = LocalDate.now();
-        boolean editable = day.equals(today) && LocalTime.now().getHour() >= 18;
+        boolean editable = Data.editable(day);
         // a mai, még el nem mentett pontok piszkozatban maradnak
         String draft = (editable ? Data.prefs(this).getString("draft" + day, Data.saved(this, day)) : Data.saved(this, day)).replace('0', '-');
         LinearLayout nav = new LinearLayout(this);
@@ -56,8 +79,8 @@ public class MainActivity extends Activity {
         }
         list.addView(nav);
         TextView info = new TextView(this);
-        info.setText(editable ? t("Pontozd mind a 9 területet (1–5).", "Rate all 9 areas (1–5).")
-                : day.equals(today) ? t("A mai nap 18:00 és 24:00 között értékelhető.", "Today can be rated from 18:00 to 24:00.")
+        info.setText(day.equals(today) ? t("Ma bármikor értékelhetsz (1–5).", "You can rate any time today (1–5).")
+                : editable ? t("Az elmúlt 7 napot még pótolhatod.", "You can still fill in the last 7 days.")
                 : t("Korábbi nap: csak megtekinthető.", "Past day: view only."));
         info.setGravity(Gravity.CENTER);
         list.addView(info);
@@ -67,17 +90,20 @@ public class MainActivity extends Activity {
         String[] cols = {t("Lélek", "Soul"), t("Szellem", "Mind"), t("Test", "Body")};
         String[] rows = {t("Táplálás", "Nourish"), t("Akció", "Action"), t("Pihenés", "Rest")};
         int side = pad * 3 / 2, gap = pad / 6;
+        FrameLayout box = new FrameLayout(this);
+        LinearLayout table = new LinearLayout(this);
+        table.setOrientation(LinearLayout.VERTICAL);
+        box.addView(table);
+        list.addView(box);
         LinearLayout head = new LinearLayout(this);
         head.addView(new View(this), new LinearLayout.LayoutParams(side, 1));
         for (String c : cols) head.addView(label(c), new LinearLayout.LayoutParams(0, -2, 1));
-        list.addView(head);
-        double lowest = Data.MAX;
-        for (int i = 0; i < 9; i++) lowest = Math.min(lowest, Data.value(this, i, day, editable ? draft : null));
-        final double min = lowest;
+        table.addView(head);
+        boolean auto = day.isBefore(today) && draft.equals("---------") && Data.missed(this, day) >= 3;
         for (int y = 0; y < 3; y++) {
-            if (y > 0) line(list, -1, gap);
+            if (y > 0) line(table, -1, gap);
             LinearLayout row = new LinearLayout(this);
-            list.addView(row);
+            table.addView(row);
             FrameLayout axis = new FrameLayout(this);
             TextView name = label(rows[y]);
             name.setRotation(-90);
@@ -91,29 +117,44 @@ public class MainActivity extends Activity {
                 double value = Data.value(this, n, day, editable ? draft : null);
                 char p = draft.charAt(n);
                 TextView cell = new TextView(this);
-                cell.setText(Data.name(this, n) + (p == '-' ? "" : "\n✓"));
+                String mark = p != '-' ? p + " ✓" : auto ? "3 ⟳" : "–";
+                cell.setText(Data.name(this, n) + "\n" + mark + "\n" + String.format("%.1f", value));
                 cell.setTextSize(14);
                 cell.setTextColor(0xFF222222);
-                cell.setBackgroundColor(Data.color(value, min));
+                cell.setBackgroundColor(Data.color(value));
                 cell.setGravity(Gravity.CENTER);
                 cell.setOnClickListener(v -> { if (editable) rate(n); });
-                cell.setOnLongClickListener(v -> { edit(n); return true; });
+                cell.setOnLongClickListener(v -> { suggest(box, table.getHeight(), n); return true; });
                 row.addView(cell, new LinearLayout.LayoutParams(0, 7 * pad, 1));
             }
         }
         if (editable) {
+            boolean late = day.equals(today) && !LocalTime.now().isBefore(LocalTime.of(Data.prefs(this).getInt("ehour", 20),
+                    Data.prefs(this).getInt("emin", 0)));
             Button save = new Button(this);
             save.setText(t("Mentés", "Save"));
-            save.setEnabled(!draft.contains("-") && !draft.equals(Data.saved(this, day)));
+            save.setEnabled(!draft.equals(Data.saved(this, day)) || (late && draft.contains("-")));
             save.setOnClickListener(v -> {
-                if (day.equals(LocalDate.now()))
-                    Data.prefs(this).edit().putString("r" + day, draft).remove("draft" + day).apply();
+                if (!Data.editable(day)) { draw(); return; }
+                // az esti figyelmeztetés ideje után már csak teljes értékelés menthető
+                boolean now = day.equals(LocalDate.now()) && !LocalTime.now().isBefore(LocalTime.of(Data.prefs(this).getInt("ehour", 20),
+                        Data.prefs(this).getInt("emin", 0)));
+                if (now && draft.contains("-")) {
+                    StringBuilder missing = new StringBuilder();
+                    for (int i = 0; i < 9; i++)
+                        if (draft.charAt(i) == '-') missing.append("\n• ").append(Data.name(this, i));
+                    new AlertDialog.Builder(this).setTitle(t("Még nem menthetsz", "You can't save yet"))
+                            .setMessage(t("Ezeket ma még nem értékelted:", "You haven't rated these today:") + missing)
+                            .setPositiveButton("OK", null).show();
+                    return;
+                }
+                Data.prefs(this).edit().putString("r" + day, draft).putString("draft" + day, draft).apply();
                 draw();
             });
             list.addView(save);
         }
         button(list, t("Esti emlékeztető: ", "Evening reminder: ") + time("ehour", "emin", 20), () -> new TimePickerDialog(this, (v, h, mi) -> {
-            Data.prefs(this).edit().putInt("ehour", Math.max(18, h)).putInt("emin", h < 18 ? 0 : mi).apply();
+            Data.prefs(this).edit().putInt("ehour", h).putInt("emin", mi).apply();
             Reminder.schedule(this);
             draw();
         }, Data.prefs(this).getInt("ehour", 20), Data.prefs(this).getInt("emin", 0), true).show());
@@ -123,8 +164,8 @@ public class MainActivity extends Activity {
             draw();
         }, Data.prefs(this).getInt("hour", 7), Data.prefs(this).getInt("min", 0), true).show());
         TextView tip = new TextView(this);
-        tip.setText(t("A ✓ a megadott pontot jelzi. Hosszan nyomva átírhatod a nevet.",
-                "✓ marks a rated area. Long-press to rename."));
+        tip.setText(t("A ✓ a már értékelt területet jelzi. Nyomd hosszan a javaslatokért.",
+                "✓ marks a rated area. Long-press for suggestions."));
         list.addView(tip);
 
         ScrollView s = new ScrollView(this);
@@ -162,10 +203,13 @@ public class MainActivity extends Activity {
     private void rate(int i) {
         String[] options = {"1", "2", "3", "4", "5"};
         new AlertDialog.Builder(this).setTitle(Data.name(this, i)).setItems(options, (d, which) -> {
-            if (day.equals(LocalDate.now())) {
+            if (Data.editable(day)) {
                 StringBuilder s = new StringBuilder(Data.prefs(this).getString("draft" + day, Data.saved(this, day)));
                 s.setCharAt(i, (char) ('1' + which));
-                Data.prefs(this).edit().putString("draft" + day, s.toString()).apply();
+                SharedPreferences.Editor ed = Data.prefs(this).edit().putString("draft" + day, s.toString());
+                // ha mind a kilenc megvan, magától mentődik
+                if (s.indexOf("-") < 0 && s.indexOf("0") < 0) ed.putString("r" + day, s.toString());
+                ed.apply();
             }
             draw();
         }).show();
@@ -180,15 +224,19 @@ public class MainActivity extends Activity {
         d.show();
     }
 
-    private void edit(int i) {
-        EditText name = new EditText(this);
-        name.setText(Data.name(this, i));
-        new AlertDialog.Builder(this).setTitle(t("Név", "Name")).setView(name)
-                .setPositiveButton(t("Mentés", "Save"), (d, w) -> {
-                    String text = name.getText().toString().trim();
-                    if (!text.isEmpty() && !text.equals(Data.name(this, i)))
-                        Data.prefs(this).edit().putString("n" + i, text).apply();
-                    draw();
-                }).setNegativeButton(t("Mégse", "Cancel"), null).show();
+    private void suggest(FrameLayout box, int height, int i) {
+        TextView panel = new TextView(this);
+        SpannableStringBuilder text = new SpannableStringBuilder(Data.title(this, i));
+        text.setSpan(new StyleSpan(Typeface.BOLD), 0, text.length(), 0);
+        text.append("\n\n").append(Data.tip(this, i));
+        panel.setText(text);
+        panel.setTextSize(17);
+        panel.setTextColor(0xFF222222);
+        panel.setBackgroundColor(0xFFF7F7F2);
+        panel.setGravity(Gravity.START | Gravity.TOP);
+        int p = (int) (16 * getResources().getDisplayMetrics().density);
+        panel.setPadding(p, p, p, p);
+        panel.setOnClickListener(v -> box.removeView(panel));
+        box.addView(panel, new FrameLayout.LayoutParams(-1, height));
     }
 }
