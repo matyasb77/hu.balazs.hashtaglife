@@ -9,11 +9,11 @@ final class Data {
     static final String[] CODES = {"en", "es", "zh", "de", "hu"};
     static final String[] LANGUAGES = {"English", "Español", "中文", "Deutsch", "Magyar"};
     private static final String[][] AREAS = {
-        {"Culture", "Togetherness", "Calm", "Learning", "Creating", "Rest", "Nutrition", "Movement", "Sleep"},
-        {"Cultura", "Convivencia", "Calma", "Aprendizaje", "Creación", "Descanso", "Nutrición", "Movimiento", "Sueño"},
-        {"文化", "相聚", "宁静", "学习", "创作", "放松", "营养", "运动", "睡眠"},
-        {"Kultur", "Miteinander", "Stille", "Lernen", "Schaffen", "Erholung", "Ernährung", "Bewegung", "Schlaf"},
-        {"Kultúra", "Együttlét", "Megnyugvás", "Tanulás", "Alkotás", "Pihenés", "Táplálkozás", "Mozgás", "Alvás"}};
+        {"Culture", "Cooperation", "Calm", "Learning", "Creating", "Rest", "Nutrition", "Movement", "Sleep"},
+        {"Cultura", "Cooperación", "Calma", "Aprendizaje", "Creación", "Descanso", "Nutrición", "Movimiento", "Sueño"},
+        {"文化", "协作", "宁静", "学习", "创作", "放松", "营养", "运动", "睡眠"},
+        {"Kultur", "Zusammenarbeit", "Stille", "Lernen", "Schaffen", "Erholung", "Ernährung", "Bewegung", "Schlaf"},
+        {"Kultúra", "Együttműködés", "Megnyugvás", "Tanulás", "Alkotás", "Pihenés", "Táplálkozás", "Mozgás", "Alvás"}};
     private static final Map<String, String[]> WORDS = new HashMap<>();
     private static void put(String en, String es, String zh, String de) { WORDS.put(en, new String[]{en, es, zh, de}); }
     static {
@@ -36,6 +36,8 @@ final class Data {
         put("You missed yesterday's rating. ", "Ayer no valoraste tu día. ", "昨天没有评分。", "Gestern hast du nicht bewertet. ");
         put("Yesterday was missed too, so 3 was recorded everywhere. You can still correct it. ", "Ayer tampoco valoraste, así que se anotó un 3 en todo. Aún puedes corregirlo. ", "昨天又没评分，已全部记为 3 分，你仍可更正。", "Auch gestern fehlte, daher wurde überall eine 3 eingetragen. Du kannst das noch ändern. ");
         put("You can still fill in the last 7 days.", "Aún puedes completar los últimos 7 días.", "最近 7 天仍可补录。", "Die letzten 7 Tage kannst du noch nachtragen.");
+        put("Tap an area briefly to record your own 1–5 score for the day! A longer press gives you tips.", "¡Toca brevemente un área para anotar tu puntuación del día, de 1 a 5! Con una pulsación larga verás consejos.", "轻点某个方面，记录你当天的 1–5 分！长按可查看建议。", "Tippe kurz auf einen Bereich, um deinen Tageswert von 1–5 einzutragen! Langes Drücken zeigt dir Tipps.");
+        put("Below you see your current totals, with their weight halving every 4 days.", "Abajo ves tus valores acumulados actuales, cuyo peso se reduce a la mitad cada 4 días.", "下方显示你当前的累计值，权重每 4 天减半。", "Unten siehst du deine aktuellen Summenwerte, deren Gewicht sich alle 4 Tage halbiert.");
         put("Reminders", "Recordatorios", "提醒", "Erinnerungen");
         put("Rate your day in all 9 areas (until midnight).", "Valora tu día en las 9 áreas (hasta medianoche).", "请在午夜前为今天的 9 个方面评分。", "Bewerte deinen Tag in allen 9 Bereichen (bis Mitternacht).");
         put("All areas are doing well. Have a good day!", "Todas las áreas van bien. ¡Que tengas un buen día!", "各方面都很好，祝你愉快！", "Alle Bereiche sind im grünen Bereich. Einen schönen Tag!");
@@ -65,11 +67,11 @@ final class Data {
     static String name(Context c, int i) { return AREAS[lang(c)][i]; }
 
     private static final String[][] TITLES = {
-        {"Culture", "Togetherness", "Calm", "Learning", "Creativity", "Rest", "Nutrition", "Movement", "Sleep"},
-        {"cultura", "convivencia", "calma", "aprendizaje", "creación", "descanso", "nutrición", "movimiento", "sueño"},
-        {"文化", "相聚", "宁静", "学习", "创作", "放松", "营养", "运动", "睡眠"},
-        {"Kultur", "Miteinander", "Stille", "Lernen", "Schaffen", "Erholung", "Ernährung", "Bewegung", "Schlaf"},
-        {"Kulturális", "Együttléti", "Megnyugvási", "Tanulási", "Alkotási", "Pihenési", "Táplálkozási", "Mozgási", "Alvási"}};
+        {"Culture", "Cooperation", "Calm", "Learning", "Creativity", "Rest", "Nutrition", "Movement", "Sleep"},
+        {"cultura", "cooperación", "calma", "aprendizaje", "creación", "descanso", "nutrición", "movimiento", "sueño"},
+        {"文化", "协作", "宁静", "学习", "创作", "放松", "营养", "运动", "睡眠"},
+        {"Kultur", "Zusammenarbeit", "Stille", "Lernen", "Schaffen", "Erholung", "Ernährung", "Bewegung", "Schlaf"},
+        {"Kulturális", "Együttműködési", "Megnyugvási", "Tanulási", "Alkotási", "Pihenési", "Táplálkozási", "Mozgási", "Alvási"}};
     static String title(Context c, int i) {
         int l = lang(c);
         String w = TITLES[l][i];

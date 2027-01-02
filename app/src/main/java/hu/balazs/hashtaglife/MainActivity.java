@@ -50,8 +50,15 @@ public class MainActivity extends Activity {
         list.addView(header);
         list.addView(langs);
         TextView intro = new TextView(this);
-        intro.setText(t("Elég addig használni, amíg az új szokásokból rutin lesz, és újra minden zölddé válik önbevallásos alapon, de 21 napig mindenképp ajánlott!",
+        SpannableStringBuilder help = new SpannableStringBuilder(t("Elég addig használni, amíg az új szokásokból rutin lesz, és újra minden zölddé válik önbevallásos alapon, de 21 napig mindenképp ajánlott!",
                 "Use it until your new habits become routine and everything turns green again, based on self-report. At least 21 days are recommended!"));
+        int from = help.length() + 1;
+        help.append(" ").append(t("Érintsd meg röviden a területet, hogy az aznapi saját 1-5 értéked rögzíthesd! Hosszabb érintéssel tippeket kapsz.",
+                "Tap an area briefly to record your own 1–5 score for the day! A longer press gives you tips."));
+        help.setSpan(new StyleSpan(Typeface.BOLD), from, help.length(), 0);
+        help.append(" ").append(t("Alul az aktuális aggregált értékeid láthatóak 4 naponta felezett súllyal.",
+                "Below you see your current totals, with their weight halving every 4 days."));
+        intro.setText(help);
         intro.setGravity(Gravity.CENTER);
         intro.setPadding(0, pad / 2, 0, pad / 2);
         list.addView(intro);
